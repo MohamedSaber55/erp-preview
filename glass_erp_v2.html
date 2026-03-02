@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نظام إدارة مصنع الزجاج — ERP</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&family=Tajawal:wght@300;400;700;900&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+:root {
+  --ink:#04080f;
+  --deep:#070e1d;
+  --navy:#0b1527;
+  --panel:rgba(11,21,39,0.9);
+  --glass-border:rgba(56,189,248,0.15);
+  --sky:#38bdf8;
+  --cyan:#06d6f5;
+  --amber:#f59e0b;
+  --emerald:#10b981;
+  --rose:#f43f5e;
+  --indigo:#818cf8;
+  --white:#e8f4ff;
+  --muted:#5d7fa3;
+  --dim:#2a3d57;
+}
+
+/* ─── SCROLLBAR ─── */
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-track { background:var(--ink); }
+::-webkit-scrollbar-thumb { background:var(--sky); border-radius:2px; }
+
+body {
+  background:var(--ink);
+  color:var(--white);
+  font-family:'Cairo',sans-serif;
+  overflow-x:hidden;
+  cursor:none;
+}
+
+/* ─── CUSTOM CURSOR ─── */
+#cursor {
+  width:12px; height:12px; border-radius:50%;
+  background:var(--cyan); position:fixed; z-index:9999;
+  pointer-events:none; mix-blend-mode:difference;
+  transition:transform 0.15s ease, width 0.2s, height 0.2s;
+  transform:translate(-50%,-50%);
+}
+#cursor-ring {
+  width:36px; height:36px; border-radius:50%;
+  border:1px solid rgba(6,214,245,0.4); position:fixed; z-index:9998;
+  pointer-events:none; transform:translate(-50%,-50%);
+  transition:all 0.35s cubic-bezier(0.23,1,0.32,1);
+}
+
+/* ─── NOISE ─── */
+body::after {
+  content:''; position:fixed; inset:0; z-index:1; pointer-events:none;
+  opacity:0.025;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size:200px;
+}
+
+/* ─── BLOBS ─── */
+.blob { position:fixed; border-radius:50%; pointer-events:none; z-index:0; filter:blur(100px); }
+.b1 { width:700px; height:700px; background:rgba(56,189,248,0.05); top:-200px; right:-200px; animation:drift1 18s ease-in-out infinite alternate; }
+.b2 { width:500px; height:500px; background:rgba(245,158,11,0.04); bottom:-150px; left:-150px; animation:drift2 14s ease-in-out infinite alternate; }
+.b3 { width:350px; height:350px; background:rgba(16,185,129,0.04); top:40%; left:30%; animation:drift3 20s ease-in-out infinite alternate; }
+@keyframes drift1 { to { transform:translate(40px,30px) scale(1.1); } }
+@keyframes drift2 { to { transform:translate(-30px,40px) scale(0.9); } }
+@keyframes drift3 { to { transform:translate(20px,-30px) scale(1.15); } }
+
+/* ─── GRID BG ─── */
+.grid-bg {
+  position:fixed; inset:0; z-index:0; pointer-events:none;
+  background-image:
+    linear-gradient(rgba(56,189,248,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56,189,248,0.03) 1px, transparent 1px);
+  background-size:60px 60px;
+  mask-image:radial-gradient(ellipse 80% 80% at 50% 50%, black 30%, transparent 100%);
+}
+
+/* ─── NAV ─── */
+.nav {
+  position:fixed; top:0; left:0; right:0; z-index:500;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:20px 48px;
+  background:linear-gradient(180deg,rgba(4,8,15,0.95),transparent);
+  backdrop-filter:blur(20px);
+}
+.nav-logo {
+  font-family:'Tajawal',sans-serif; font-weight:900; font-size:18px;
+  background:linear-gradient(135deg,var(--cyan),var(--sky));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  letter-spacing:-0.5px;
+}
+.nav-links { display:flex; gap:32px; }
+.nav-link {
+  font-size:13px; color:var(--muted); text-decoration:none;
+  transition:color 0.2s; letter-spacing:0.5px;
+}
+.nav-link:hover { color:var(--white); }
+.nav-link.active { color:var(--cyan); }
+
+/* ─── SIDE DOTS ─── */
+.side-dots {
+  position:fixed; left:28px; top:50%; transform:translateY(-50%);
+  display:flex; flex-direction:column; gap:14px; z-index:400;
+}
+.sdot {
+  width:6px; height:6px; border-radius:50%; background:var(--dim);
+  cursor:pointer; transition:all 0.3s ease; border:none; position:relative;
+}
+.sdot.active { background:var(--cyan); box-shadow:0 0 10px var(--cyan); transform:scale(1.6); }
+.sdot::after {
+  content:attr(data-tip); position:absolute; left:18px; top:50%; transform:translateY(-50%);
+  background:rgba(7,14,29,0.9); border:1px solid var(--glass-border);
+  color:var(--white); font-size:11px; padding:4px 10px; border-radius:6px;
+  white-space:nowrap; opacity:0; pointer-events:none; transition:opacity 0.2s;
+  font-family:'Cairo',sans-serif;
+}
+.sdot:hover::after { opacity:1; }
+
+/* ─── PROGRESS BAR ─── */
+#progress {
+  position:fixed; top:0; left:0; height:2px; z-index:600;
+  background:linear-gradient(90deg,var(--cyan),var(--sky),var(--amber));
+  transition:width 0.1s linear;
+}
+
+/* ─── SECTIONS ─── */
+section {
+  min-height:100vh; position:relative; z-index:2;
+  display:flex; align-items:center; justify-content:center;
+  padding:100px 80px;
+}
+.container { max-width:1140px; width:100%; }
+
+/* ─── REVEALS ─── */
+.r { opacity:0; transform:translateY(50px); transition:opacity 0.9s cubic-bezier(0.16,1,0.3,1), transform 0.9s cubic-bezier(0.16,1,0.3,1); }
+.r.up { opacity:1; transform:translateY(0); }
+.rl { opacity:0; transform:translateX(-60px); transition:opacity 0.9s cubic-bezier(0.16,1,0.3,1), transform 0.9s cubic-bezier(0.16,1,0.3,1); }
+.rl.up { opacity:1; transform:translateX(0); }
+.rr { opacity:0; transform:translateX(60px); transition:opacity 0.9s cubic-bezier(0.16,1,0.3,1), transform 0.9s cubic-bezier(0.16,1,0.3,1); }
+.rr.up { opacity:1; transform:translateX(0); }
+
+/* ─── TYPOGRAPHY ─── */
+.chip {
+  display:inline-flex; align-items:center; gap:8px;
+  background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.2);
+  color:var(--sky); font-size:11px; letter-spacing:3px; text-transform:uppercase;
+  padding:6px 16px; border-radius:100px; font-weight:600; margin-bottom:20px;
+}
+.chip::before { content:''; width:6px; height:6px; border-radius:50%; background:var(--cyan); display:block; animation:blink 2s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+.display {
+  font-family:'Tajawal',sans-serif; font-weight:900;
+  font-size:clamp(40px,6.5vw,88px); line-height:1.05; margin-bottom:24px;
+}
+.grad-text {
+  background:linear-gradient(135deg,var(--cyan) 0%,var(--sky) 50%,#a5f3fc 100%);
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.gold-text {
+  background:linear-gradient(135deg,var(--amber),#fcd34d);
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.body-lg { font-size:17px; color:var(--muted); line-height:1.95; max-width:600px; }
+
+/* ─── HERO ─── */
+#hero {
+  background:radial-gradient(ellipse 90% 70% at 55% 45%, rgba(56,189,248,0.07) 0%, transparent 65%);
+  overflow:hidden;
+}
+.hero-grid { display:grid; grid-template-columns:1fr 1fr; gap:80px; align-items:center; }
+.hero-right { text-align:right; }
+.hero-tag { font-size:13px; color:var(--muted); margin-bottom:40px; display:flex; align-items:center; gap:12px; justify-content:flex-end; }
+.hero-tag span { color:var(--white); font-weight:600; }
+.hero-eyebrow { font-size:12px; letter-spacing:4px; color:var(--sky); font-weight:700; text-transform:uppercase; margin-bottom:16px; }
+
+.hero-cta-row { display:flex; gap:16px; margin-top:40px; justify-content:flex-end; }
+.btn-primary {
+  padding:14px 32px; background:linear-gradient(135deg,var(--cyan),var(--sky));
+  color:var(--ink); font-weight:700; font-size:14px; border-radius:100px;
+  border:none; cursor:none; font-family:'Cairo',sans-serif;
+  transition:all 0.3s; box-shadow:0 0 30px rgba(6,214,245,0.25);
+}
+.btn-primary:hover { transform:translateY(-2px); box-shadow:0 0 50px rgba(6,214,245,0.45); }
+.btn-ghost {
+  padding:14px 32px; background:transparent;
+  color:var(--white); font-weight:600; font-size:14px; border-radius:100px;
+  border:1px solid var(--glass-border); cursor:none; font-family:'Cairo',sans-serif;
+  transition:all 0.3s;
+}
+.btn-ghost:hover { border-color:var(--sky); color:var(--sky); }
+
+/* hero stats */
+.hero-stats { display:flex; gap:40px; margin-top:48px; padding-top:40px; border-top:1px solid var(--glass-border); justify-content:flex-end; }
+.hstat-num { font-family:'Tajawal',sans-serif; font-size:36px; font-weight:900; line-height:1; }
+.hstat-lbl { font-size:12px; color:var(--muted); margin-top:6px; }
+
+/* hero left – floating card */
+.hero-left { position:relative; height:480px; }
+.float-card {
+  position:absolute; background:var(--panel); backdrop-filter:blur(20px);
+  border:1px solid var(--glass-border); border-radius:20px;
+  padding:20px 24px; box-shadow:0 20px 60px rgba(0,0,0,0.4);
+}
+.fc-main { width:320px; top:50%; left:50%; transform:translate(-50%,-50%); z-index:3; animation:floatMain 5s ease-in-out infinite alternate; }
+.fc-top { width:200px; top:0; right:10px; z-index:2; animation:floatTop 6s ease-in-out infinite alternate; }
+.fc-bot { width:220px; bottom:0; left:0; z-index:2; animation:floatBot 7s ease-in-out infinite alternate; }
+@keyframes floatMain { from{transform:translate(-50%,-50%) translateY(0)} to{transform:translate(-50%,-50%) translateY(-12px)} }
+@keyframes floatTop { from{transform:translateY(0)} to{transform:translateY(-8px)} }
+@keyframes floatBot { from{transform:translateY(0)} to{transform:translateY(8px)} }
+
+.fc-header { font-size:11px; color:var(--muted); margin-bottom:14px; display:flex; justify-content:space-between; }
+.fc-header span { color:var(--emerald); font-weight:600; }
+.fc-kpis { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.fc-kpi { background:rgba(255,255,255,0.04); border-radius:10px; padding:12px; text-align:center; border:1px solid rgba(255,255,255,0.05); }
+.fc-kpi-v { font-size:20px; font-weight:900; line-height:1; }
+.fc-kpi-l { font-size:9px; color:var(--muted); margin-top:4px; }
+
+.fc-alert { display:flex; align-items:center; gap:10px; }
+.fc-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.fc-alert-text { font-size:12px; }
+.fc-alert-text b { display:block; font-size:13px; margin-bottom:2px; }
+.fc-alert-text span { color:var(--muted); font-size:11px; }
+
+.fc-inv { }
+.fc-inv-title { font-size:11px; color:var(--muted); margin-bottom:10px; }
+.fc-bar-item { margin-bottom:8px; }
+.fc-bar-row { display:flex; justify-content:space-between; font-size:10px; color:var(--muted); margin-bottom:3px; }
+.fc-track { height:3px; background:rgba(255,255,255,0.06); border-radius:2px; }
+.fc-fill { height:100%; border-radius:2px; background:linear-gradient(90deg,var(--sky),var(--cyan)); animation:grow 2s ease 0.5s both; transform-origin:right; }
+@keyframes grow { from{transform:scaleX(0)} to{transform:scaleX(1)} }
+
+/* ─── DIVIDER ─── */
+.divider { height:1px; background:linear-gradient(90deg,transparent,rgba(56,189,248,0.15),transparent); position:relative; z-index:2; margin:0 80px; }
+
+/* ─── PROBLEM ─── */
+#problem { background:radial-gradient(ellipse 60% 50% at 50% 60%, rgba(244,63,94,0.04), transparent); }
+.prob-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:20px; margin-top:56px; }
+.prob-card {
+  background:var(--panel); border:1px solid rgba(244,63,94,0.12); border-radius:20px;
+  padding:32px; position:relative; overflow:hidden;
+  transition:all 0.4s cubic-bezier(0.16,1,0.3,1);
+}
+.prob-card::before {
+  content:''; position:absolute; inset:0; border-radius:20px;
+  background:linear-gradient(135deg,rgba(244,63,94,0.05),transparent);
+  opacity:0; transition:opacity 0.3s;
+}
+.prob-card:hover { transform:translateY(-6px) scale(1.01); border-color:rgba(244,63,94,0.3); }
+.prob-card:hover::before { opacity:1; }
+.prob-num { font-family:'Tajawal',sans-serif; font-size:64px; font-weight:900; color:rgba(244,63,94,0.1); position:absolute; top:16px; left:24px; line-height:1; }
+.prob-icon { font-size:36px; margin-bottom:16px; }
+.prob-title { font-size:19px; font-weight:700; margin-bottom:12px; color:var(--white); }
+.prob-body { font-size:14px; color:var(--muted); line-height:1.9; }
+.prob-tag { display:inline-block; margin-top:16px; background:rgba(244,63,94,0.1); border:1px solid rgba(244,63,94,0.2); color:#fb7185; font-size:11px; padding:4px 12px; border-radius:100px; }
+
+/* ─── VISION ─── */
+#vision { background:radial-gradient(ellipse 70% 60% at 50% 50%, rgba(6,214,245,0.06), transparent); }
+.vision-center { text-align:center; }
+.vision-sub { font-size:17px; color:var(--muted); max-width:580px; margin:0 auto 64px; line-height:1.9; }
+
+.phone-wrapper { position:relative; width:300px; margin:0 auto; }
+.phone {
+  background:linear-gradient(145deg,#0f1f3d,#070e1d); border-radius:40px;
+  border:2px solid rgba(56,189,248,0.25); width:300px; height:560px;
+  box-shadow:0 0 80px rgba(6,214,245,0.12), inset 0 0 40px rgba(0,0,0,0.5);
+  overflow:hidden; position:relative; z-index:2;
+  animation:phoneFloat 5s ease-in-out infinite alternate;
+}
+@keyframes phoneFloat { from{transform:translateY(0) rotate(-1deg)} to{transform:translateY(-16px) rotate(1deg)} }
+
+.phone-notch { width:80px; height:6px; background:rgba(255,255,255,0.1); border-radius:3px; margin:14px auto 0; }
+.phone-screen { padding:16px; display:flex; flex-direction:column; gap:10px; }
+.ph-head { background:linear-gradient(135deg,rgba(56,189,248,0.15),rgba(6,214,245,0.05)); border-radius:14px; padding:14px; text-align:center; border:1px solid rgba(56,189,248,0.15); }
+.ph-head-title { font-size:13px; font-weight:700; color:var(--sky); }
+.ph-head-sub { font-size:10px; color:var(--muted); margin-top:2px; }
+.ph-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.ph-kpi { background:rgba(255,255,255,0.04); border-radius:12px; padding:12px; text-align:center; border:1px solid rgba(255,255,255,0.06); }
+.ph-kpi-v { font-size:19px; font-weight:900; line-height:1; }
+.ph-kpi-l { font-size:9px; color:var(--muted); margin-top:3px; }
+.ph-section { background:rgba(255,255,255,0.03); border-radius:12px; padding:12px; border:1px solid rgba(255,255,255,0.05); }
+.ph-section-title { font-size:10px; color:var(--muted); margin-bottom:8px; }
+.ph-bar { margin-bottom:7px; }
+.ph-bar-row { display:flex; justify-content:space-between; font-size:9px; color:var(--muted); margin-bottom:3px; }
+.ph-track { height:4px; background:rgba(255,255,255,0.07); border-radius:2px; }
+.ph-fill { height:100%; border-radius:2px; animation:grow 2s ease both; transform-origin:right; }
+
+/* floating badges on phone */
+.phone-badge {
+  position:absolute; background:var(--panel); border:1px solid var(--glass-border);
+  border-radius:12px; padding:10px 14px; font-size:12px; font-weight:600;
+  box-shadow:0 10px 30px rgba(0,0,0,0.4); z-index:3; white-space:nowrap;
+  animation:badgeFloat 4s ease-in-out infinite alternate;
+}
+.pb-right { right:-120px; top:20%; animation-delay:0s; }
+.pb-left { left:-110px; top:55%; animation-delay:-2s; }
+.pb-bottom { right:-80px; bottom:15%; animation-delay:-1s; }
+@keyframes badgeFloat { from{transform:translateY(0)} to{transform:translateY(-8px)} }
+.badge-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-left:6px; }
+
+/* ─── FEATURES ─── */
+#features { background:linear-gradient(180deg,transparent,rgba(56,189,248,0.02) 50%,transparent); }
+.feat-intro { text-align:right; margin-bottom:72px; }
+.feat-intro p { font-size:16px; color:var(--muted); line-height:1.9; max-width:500px; margin-top:16px; }
+.feat-masonry { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
+
+.fc {
+  background:var(--panel); border:1px solid var(--glass-border); border-radius:22px;
+  padding:30px; position:relative; overflow:hidden;
+  transition:all 0.45s cubic-bezier(0.16,1,0.3,1); cursor:default;
+}
+.fc.tall { grid-row:span 2; }
+.fc::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,var(--sky),transparent);
+  transform:scaleX(0); transition:transform 0.5s;
+}
+.fc:hover { transform:translateY(-8px); border-color:rgba(56,189,248,0.3); box-shadow:0 30px 60px rgba(0,0,0,0.4),0 0 40px rgba(6,214,245,0.06); }
+.fc:hover::before { transform:scaleX(1); }
+
+.fc-icon-wrap { width:52px; height:52px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:22px; margin-bottom:22px; border:1px solid; }
+.ic-blue { background:rgba(56,189,248,0.1); border-color:rgba(56,189,248,0.2); }
+.ic-amber { background:rgba(245,158,11,0.1); border-color:rgba(245,158,11,0.2); }
+.ic-emerald { background:rgba(16,185,129,0.1); border-color:rgba(16,185,129,0.2); }
+.ic-rose { background:rgba(244,63,94,0.1); border-color:rgba(244,63,94,0.2); }
+.ic-indigo { background:rgba(129,140,248,0.1); border-color:rgba(129,140,248,0.2); }
+
+.fc-title { font-size:19px; font-weight:700; margin-bottom:12px; }
+.fc-desc { font-size:13.5px; color:var(--muted); line-height:1.9; margin-bottom:18px; }
+.fc-list { display:flex; flex-direction:column; gap:9px; }
+.fc-li { display:flex; align-items:flex-start; gap:10px; font-size:13px; color:#7a9dc0; line-height:1.6; }
+.fc-li::before { content:'›'; color:var(--sky); font-size:16px; line-height:1.3; flex-shrink:0; font-weight:700; }
+
+.fc-mini-chart { margin-top:20px; }
+.mc-bars { display:flex; align-items:flex-end; gap:5px; height:50px; }
+.mc-b { flex:1; border-radius:3px 3px 0 0; background:linear-gradient(0deg,var(--sky),var(--cyan)); animation:mcGrow 1.5s ease both; transform-origin:bottom; }
+@keyframes mcGrow { from{transform:scaleY(0)} to{transform:scaleY(1)} }
+
+/* ─── BEFORE/AFTER ─── */
+#transform { background:radial-gradient(ellipse 50% 60% at 50% 50%, rgba(16,185,129,0.04), transparent); }
+.transform-header { text-align:center; margin-bottom:80px; }
+.ba-items { display:flex; flex-direction:column; gap:32px; }
+.ba-row {
+  display:grid; grid-template-columns:1fr auto 1fr; gap:0; align-items:stretch;
+  background:var(--panel); border:1px solid var(--glass-border); border-radius:20px; overflow:hidden;
+  transition:all 0.3s; position:relative;
+}
+.ba-row:hover { border-color:rgba(56,189,248,0.25); }
+.ba-before { padding:28px 32px; text-align:right; background:rgba(244,63,94,0.03); border-left:1px solid var(--glass-border); }
+.ba-after { padding:28px 32px; text-align:right; background:rgba(16,185,129,0.03); }
+.ba-mid {
+  width:80px; display:flex; align-items:center; justify-content:center;
+  background:rgba(255,255,255,0.02); flex-shrink:0;
+  font-size:20px; color:var(--muted); position:relative;
+}
+.ba-mid::before { content:''; position:absolute; top:10%; bottom:10%; width:1px; right:0; background:var(--glass-border); }
+.ba-mid::after { content:''; position:absolute; top:10%; bottom:10%; width:1px; left:0; background:var(--glass-border); }
+
+.ba-label { font-size:10px; letter-spacing:3px; text-transform:uppercase; margin-bottom:10px; font-weight:700; }
+.ba-label.before { color:#f43f5e; }
+.ba-label.after { color:var(--emerald); }
+.ba-title { font-size:16px; font-weight:700; margin-bottom:8px; }
+.ba-body { font-size:13px; color:var(--muted); line-height:1.8; }
+.ba-row-label {
+  position:absolute; top:-12px; left:50%; transform:translateX(-50%);
+  background:var(--navy); border:1px solid var(--glass-border);
+  font-size:11px; color:var(--sky); padding:3px 14px; border-radius:100px; white-space:nowrap;
+  font-weight:600; letter-spacing:1px;
+}
+
+/* ─── ROLES ─── */
+#roles { background:radial-gradient(ellipse 70% 60% at 50% 40%, rgba(129,140,248,0.06), transparent); }
+.roles-header { text-align:center; margin-bottom:80px; }
+.roles-header p { font-size:17px; color:var(--muted); line-height:1.9; max-width:580px; margin:16px auto 0; }
+
+.roles-container { display:flex; flex-direction:column; gap:24px; }
+.role-row {
+  background:var(--panel); border:1px solid var(--glass-border); border-radius:24px;
+  overflow:hidden; transition:all 0.4s cubic-bezier(0.16,1,0.3,1);
+  position:relative;
+}
+.role-row:hover { border-color:rgba(129,140,248,0.3); transform:translateX(-4px); }
+.role-row-inner { display:grid; grid-template-columns:280px 1fr; }
+
+.role-left {
+  padding:36px 32px; border-left:1px solid var(--glass-border);
+  display:flex; flex-direction:column; justify-content:center;
+  position:relative; overflow:hidden;
+}
+.role-left::before {
+  content:''; position:absolute; inset:0;
+  background:var(--role-color,rgba(129,140,248,0.08));
+  opacity:0.4;
+}
+.role-emoji { font-size:48px; margin-bottom:16px; position:relative; z-index:1; }
+.role-name { font-family:'Tajawal',sans-serif; font-size:24px; font-weight:900; margin-bottom:6px; position:relative; z-index:1; }
+.role-title { font-size:12px; color:var(--muted); position:relative; z-index:1; letter-spacing:1px; }
+.role-badge {
+  display:inline-block; margin-top:14px; font-size:11px; font-weight:700;
+  padding:5px 14px; border-radius:100px; position:relative; z-index:1;
+  border:1px solid;
+}
+
+.role-right { padding:36px 40px; }
+.role-right-title { font-size:13px; color:var(--muted); letter-spacing:2px; text-transform:uppercase; margin-bottom:24px; font-weight:600; }
+
+.access-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:20px; }
+.access-item {
+  border-radius:14px; padding:16px 14px; border:1px solid;
+  display:flex; flex-direction:column; gap:8px;
+  transition:all 0.25s;
+}
+.access-item:hover { transform:translateY(-3px); }
+.access-item.allowed { background:rgba(16,185,129,0.07); border-color:rgba(16,185,129,0.2); }
+.access-item.partial { background:rgba(245,158,11,0.07); border-color:rgba(245,158,11,0.2); }
+.access-item.denied { background:rgba(244,63,94,0.05); border-color:rgba(244,63,94,0.12); opacity:0.5; }
+
+.access-icon { font-size:18px; }
+.access-name { font-size:13px; font-weight:700; }
+.access-item.allowed .access-name { color:var(--white); }
+.access-item.partial .access-name { color:var(--amber); }
+.access-item.denied .access-name { color:var(--muted); }
+.access-level {
+  font-size:10px; font-weight:700; letter-spacing:1px; text-transform:uppercase;
+  padding:3px 8px; border-radius:100px; display:inline-block; width:fit-content;
+}
+.access-item.allowed .access-level { background:rgba(16,185,129,0.2); color:var(--emerald); }
+.access-item.partial .access-level { background:rgba(245,158,11,0.2); color:var(--amber); }
+.access-item.denied .access-level { background:rgba(244,63,94,0.1); color:#f43f5e; }
+.access-detail { font-size:11px; color:var(--muted); line-height:1.6; }
+
+.role-note {
+  background:rgba(255,255,255,0.03); border-radius:12px; padding:14px 18px;
+  font-size:12.5px; color:var(--muted); line-height:1.7;
+  border:1px solid rgba(255,255,255,0.06); display:flex; align-items:flex-start; gap:10px;
+}
+.role-note-icon { font-size:16px; flex-shrink:0; margin-top:1px; }
+
+/* role colors */
+.role-ceo { --role-color: rgba(56,189,248,0.15); }
+.role-acc { --role-color: rgba(245,158,11,0.12); }
+.role-sales { --role-color: rgba(16,185,129,0.12); }
+.role-store { --role-color: rgba(129,140,248,0.12); }
+.role-hr { --role-color: rgba(244,63,94,0.1); }
+
+/* ─── SECURITY ─── */
+#security { background:radial-gradient(ellipse 60% 50% at 50% 50%, rgba(56,189,248,0.05), transparent); }
+.security-grid { display:grid; grid-template-columns:1fr 1fr; gap:60px; align-items:center; }
+.sec-left { text-align:right; }
+.sec-left p { font-size:15px; color:var(--muted); line-height:1.95; margin-top:20px; }
+.sec-items { display:flex; flex-direction:column; gap:16px; margin-top:32px; }
+.sec-item {
+  display:flex; align-items:flex-start; gap:16px;
+  background:rgba(255,255,255,0.03); border:1px solid var(--glass-border);
+  border-radius:14px; padding:16px 20px; transition:all 0.3s;
+}
+.sec-item:hover { border-color:rgba(56,189,248,0.25); background:rgba(56,189,248,0.04); }
+.sec-item-icon { width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.2); }
+.sec-item-text b { display:block; font-size:14px; margin-bottom:4px; }
+.sec-item-text span { font-size:12.5px; color:var(--muted); line-height:1.7; }
+
+.sec-right { }
+.audit-log { background:var(--panel); border:1px solid var(--glass-border); border-radius:20px; padding:24px; }
+.al-header { font-size:12px; color:var(--muted); margin-bottom:16px; display:flex; justify-content:space-between; }
+.al-header span { color:var(--emerald); font-weight:600; }
+.al-item { display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid rgba(255,255,255,0.04); }
+.al-item:last-child { border-bottom:none; }
+.al-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.al-content { flex:1; }
+.al-action { font-size:12.5px; font-weight:600; }
+.al-meta { font-size:11px; color:var(--muted); margin-top:2px; }
+.al-time { font-size:10px; color:var(--muted); white-space:nowrap; }
+
+/* ─── CLOSING ─── */
+#closing {
+  background:radial-gradient(ellipse 80% 60% at 50% 50%, rgba(6,214,245,0.07), transparent);
+  text-align:center;
+}
+.closing-display { font-family:'Tajawal',sans-serif; font-size:clamp(38px,6vw,80px); font-weight:900; line-height:1.1; margin:24px auto 32px; max-width:750px; }
+.closing-sub { font-size:17px; color:var(--muted); line-height:1.9; max-width:580px; margin:0 auto 56px; }
+
+.benefits-list { display:flex; flex-direction:column; gap:14px; max-width:520px; margin:0 auto 60px; text-align:right; }
+.bene {
+  display:flex; align-items:center; gap:16px;
+  background:rgba(255,255,255,0.03); border:1px solid var(--glass-border);
+  border-radius:14px; padding:16px 22px; transition:all 0.3s;
+}
+.bene:hover { border-color:rgba(56,189,248,0.25); transform:translateX(-4px); }
+.bene-check { width:30px; height:30px; border-radius:50%; background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.3); display:flex; align-items:center; justify-content:center; color:var(--emerald); font-size:15px; flex-shrink:0; }
+.bene-text { font-size:15px; }
+
+.cta-group { display:flex; gap:16px; justify-content:center; }
+.cta-main {
+  padding:18px 48px; background:linear-gradient(135deg,var(--cyan),var(--sky));
+  color:var(--ink); font-weight:700; font-size:16px; border-radius:100px;
+  border:none; cursor:none; font-family:'Cairo',sans-serif;
+  transition:all 0.3s; box-shadow:0 0 40px rgba(6,214,245,0.3);
+  animation:ctaPulse 3s ease infinite;
+}
+@keyframes ctaPulse { 0%,100%{box-shadow:0 0 40px rgba(6,214,245,0.3)} 50%{box-shadow:0 0 70px rgba(6,214,245,0.55)} }
+.cta-main:hover { transform:translateY(-3px); }
+
+/* ─── RESPONSIVE ─── */
+@media(max-width:900px){
+  section { padding:80px 24px; }
+  .nav { padding:16px 24px; }
+  .nav-links { display:none; }
+  .hero-grid { grid-template-columns:1fr; }
+  .hero-left { display:none; }
+  .hero-right { text-align:center; }
+  .hero-stats { justify-content:center; }
+  .hero-cta-row { justify-content:center; }
+  .prob-grid { grid-template-columns:1fr; }
+  .feat-masonry { grid-template-columns:1fr; }
+  .fc.tall { grid-row:span 1; }
+  .roles-container { gap:16px; }
+  .role-row-inner { grid-template-columns:1fr; }
+  .role-left { border-left:none; border-bottom:1px solid var(--glass-border); }
+  .access-grid { grid-template-columns:repeat(2,1fr); }
+  .security-grid { grid-template-columns:1fr; }
+  .ba-row { grid-template-columns:1fr; }
+  .ba-mid { display:none; }
+  .ba-before { border-left:none; border-bottom:1px solid var(--glass-border); }
+  .side-dots { display:none; }
+  .divider { margin:0 24px; }
+  body { cursor:auto; }
+  #cursor, #cursor-ring { display:none; }
+  .phone-badge { display:none; }
+}
+</style>
+</head>
+<body>
+
+<!-- Cursor -->
+<div id="cursor"></div>
+<div id="cursor-ring"></div>
+
+<!-- Progress -->
+<div id="progress" style="width:0%"></div>
+
+<!-- Background -->
+<div class="grid-bg"></div>
+<div class="blob b1"></div>
+<div class="blob b2"></div>
+<div class="blob b3"></div>
+
+<!-- Nav -->
+<nav class="nav">
+  <div class="nav-logo">GlassERP ◆</div>
+  <div class="nav-links">
+    <a href="#problem" class="nav-link">المشكلة</a>
+    <a href="#features" class="nav-link">المميزات</a>
+    <a href="#roles" class="nav-link">الصلاحيات</a>
+    <a href="#closing" class="nav-link">الخلاصة</a>
+  </div>
+</nav>
+
+<!-- Side Dots -->
+<nav class="side-dots" id="sdots"></nav>
+
+<!-- ══════════════ HERO ══════════════ -->
+<section id="hero" data-tip="البداية">
+<div class="container">
+<div class="hero-grid">
+  <div class="hero-right r">
+    <div class="hero-eyebrow">نظام إدارة متكامل</div>
+    <h1 class="display">مصنعك في<br><span class="grad-text">قبضة إيدك</span><br>من أي مكان</h1>
+    <p class="body-lg">نظام ERP مصمم خصيصاً لمصنع الزجاج — يجمع المبيعات والعملاء والمخزون والموظفين في مكان واحد بسيط ومنظم. من غير ورق، من غير إكسيل، من غير ضياع.</p>
+    <div class="hero-cta-row">
+      <button class="btn-primary">اكتشف السيستم</button>
+      <button class="btn-ghost">شوف المميزات</button>
+    </div>
+    <div class="hero-stats">
+      <div>
+        <div class="hstat-num grad-text">٦</div>
+        <div class="hstat-lbl">موديولات متكاملة</div>
+      </div>
+      <div>
+        <div class="hstat-num" style="background:linear-gradient(135deg,var(--amber),#fcd34d);-webkit-background-clip:text;-webkit-text-fill-color:transparent">٥</div>
+        <div class="hstat-lbl">أدوار وصلاحيات</div>
+      </div>
+      <div>
+        <div class="hstat-num" style="background:linear-gradient(135deg,var(--emerald),#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent">٢٤/٧</div>
+        <div class="hstat-lbl">متاح دايماً</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero-left">
+    <!-- Main card -->
+    <div class="float-card fc-main r" style="transition-delay:0.3s">
+      <div class="fc-header">
+        <span style="color:var(--white);font-weight:700">📊 لوحة التحكم</span>
+        <span>● مباشر</span>
+      </div>
+      <div class="fc-kpis">
+        <div class="fc-kpi"><div class="fc-kpi-v" style="color:var(--cyan)">٤٨,٥٠٠</div><div class="fc-kpi-l">مبيعات اليوم</div></div>
+        <div class="fc-kpi"><div class="fc-kpi-v" style="color:var(--amber)">١٢</div><div class="fc-kpi-l">طلبات جديدة</div></div>
+        <div class="fc-kpi"><div class="fc-kpi-v" style="color:#4ade80">٨٥%</div><div class="fc-kpi-l">المخزون متاح</div></div>
+        <div class="fc-kpi"><div class="fc-kpi-v" style="color:#f87171">٣</div><div class="fc-kpi-l">مدينين</div></div>
+      </div>
+    </div>
+    <!-- Top card -->
+    <div class="float-card fc-top r" style="transition-delay:0.5s">
+      <div class="fc-alert">
+        <div class="fc-dot" style="background:var(--amber);box-shadow:0 0 8px var(--amber)"></div>
+        <div class="fc-alert-text"><b>⚠️ تنبيه مخزون</b><span>زجاج سيكيوريت ١٠مم — وصل للحد الأدنى</span></div>
+      </div>
+    </div>
+    <!-- Bottom card -->
+    <div class="float-card fc-bot fc-inv r" style="transition-delay:0.7s">
+      <div class="fc-inv-title">أكتر المبيعات النهارده</div>
+      <div class="fc-bar-item"><div class="fc-bar-row"><span>سيكيوريت</span><span style="color:var(--cyan)">٤٢%</span></div><div class="fc-track"><div class="fc-fill" style="width:42%;animation-delay:0.5s"></div></div></div>
+      <div class="fc-bar-item"><div class="fc-bar-row"><span>مرايات</span><span style="color:var(--cyan)">٢٨%</span></div><div class="fc-track"><div class="fc-fill" style="width:28%;animation-delay:0.7s"></div></div></div>
+      <div class="fc-bar-item"><div class="fc-bar-row"><span>شاور</span><span style="color:var(--cyan)">١٩%</span></div><div class="fc-track"><div class="fc-fill" style="width:19%;animation-delay:0.9s"></div></div></div>
+    </div>
+  </div>
+</div>
+</div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ══════════════ PROBLEM ══════════════ -->
+<section id="problem" data-tip="المشكلة">
+<div class="container">
+  <div class="r" style="text-align:right">
+    <div class="chip">الواقع الحالي</div>
+    <h2 class="display">المشاكل اللي<br>بتحصل <span class="gold-text">كل يوم</span></h2>
+    <p class="body-lg">مش تقصير من حد — ده بس اللي بيحصل لما مصنع بيكبر ومفيش سيستم بيمسك الأمور.</p>
+  </div>
+  <div class="prob-grid" style="margin-top:56px">
+    <div class="prob-card r" style="transition-delay:0.1s"><div class="prob-num">١</div><div class="prob-icon">📄</div><div class="prob-title">فواتير بتضيع</div><div class="prob-body">كل يوم بيتكتب فواتير على ورق أو إكسيل. بعد يومين مش لاقيها، والعميل بيتأخر في الدفع لأن مفيش توثيق واضح.</div><div class="prob-tag">خسارة مالية مباشرة</div></div>
+    <div class="prob-card r" style="transition-delay:0.2s"><div class="prob-num">٢</div><div class="prob-icon">🤷</div><div class="prob-title">مش عارف مين باع إيه</div><div class="prob-body">مفيش طريقة تعرف مين الموظف الأكتر مبيعاً، ولا أكتر عميل شراء، ولا إيه الفترة الأعلى مبيعات. القرارات بتتاخد على حدس.</div><div class="prob-tag">ضعف في القرارات</div></div>
+    <div class="prob-card r" style="transition-delay:0.3s"><div class="prob-num">٣</div><div class="prob-icon">📦</div><div class="prob-title">مخزون مش واضح</div><div class="prob-body">عميل بيطلب ٢٠ لوح سيكيوريت وانت مش عارف هي موجودة ولا لأ. وأحياناً صنف بيخلص فجأة من غير ما حد يعرف.</div><div class="prob-tag">خسارة في الفرص</div></div>
+    <div class="prob-card r" style="transition-delay:0.4s"><div class="prob-num">٤</div><div class="prob-icon">😮‍💨</div><div class="prob-title">مرتبات آخر الشهر كابوس</div><div class="prob-body">حساب مرتبات الموظفين مع خصوماتهم وبونصاتهم وسلفهم بياخد يومين كل شهر، وبرضو بتحصل فيه غلطات بتعمل مشاكل.</div><div class="prob-tag">وقت ضايع + أخطاء</div></div>
+  </div>
+</div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ══════════════ VISION ══════════════ -->
+<section id="vision" data-tip="الحل">
+<div class="container">
+  <div class="vision-center r">
+    <div class="chip" style="margin:0 auto 20px">الحل</div>
+    <h2 class="display">تخيل إنك بتفتح<br>موبايلك الصبح وبتشوف<br><span class="grad-text">كل حاجة</span></h2>
+    <p class="vision-sub">من غير ما تسأل حد. من غير ما تفتش في أوراق. كل الأرقام المهمة في شاشة واحدة، متاحة من أي مكان في أي وقت.</p>
+  </div>
+  <div class="phone-wrapper r" style="transition-delay:0.2s">
+    <div class="phone">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="ph-head"><div class="ph-head-title">📊 لوحة التحكم</div><div class="ph-head-sub">الإثنين ٣ مارس — مباشر</div></div>
+        <div class="ph-grid">
+          <div class="ph-kpi"><div class="ph-kpi-v" style="color:var(--cyan)">٤٨,٥٠٠</div><div class="ph-kpi-l">مبيعات اليوم</div></div>
+          <div class="ph-kpi"><div class="ph-kpi-v" style="color:var(--amber)">١٢</div><div class="ph-kpi-l">طلبات</div></div>
+          <div class="ph-kpi"><div class="ph-kpi-v" style="color:#4ade80">٨٥%</div><div class="ph-kpi-l">مخزون</div></div>
+          <div class="ph-kpi"><div class="ph-kpi-v" style="color:#f87171">٣</div><div class="ph-kpi-l">مدينين</div></div>
+        </div>
+        <div class="ph-section">
+          <div class="ph-section-title">أكتر المنتجات مبيعاً اليوم</div>
+          <div class="ph-bar"><div class="ph-bar-row"><span>زجاج سيكيوريت</span><span style="color:var(--cyan)">٤٢%</span></div><div class="ph-track"><div class="ph-fill" style="width:42%;background:linear-gradient(90deg,var(--sky),var(--cyan));animation-delay:0.3s"></div></div></div>
+          <div class="ph-bar"><div class="ph-bar-row"><span>مرايات</span><span style="color:var(--amber)">٢٨%</span></div><div class="ph-track"><div class="ph-fill" style="width:28%;background:linear-gradient(90deg,var(--amber),#fcd34d);animation-delay:0.5s"></div></div></div>
+          <div class="ph-bar"><div class="ph-bar-row"><span>زجاج شاور</span><span style="color:var(--emerald)">١٩%</span></div><div class="ph-track"><div class="ph-fill" style="width:19%;background:linear-gradient(90deg,var(--emerald),#34d399);animation-delay:0.7s"></div></div></div>
+          <div class="ph-bar"><div class="ph-bar-row"><span>درابزين</span><span style="color:var(--indigo)">١١%</span></div><div class="ph-track"><div class="ph-fill" style="width:11%;background:linear-gradient(90deg,var(--indigo),#a5b4fc);animation-delay:0.9s"></div></div></div>
+        </div>
+        <div class="ph-section">
+          <div class="ph-section-title">أداء الموظفين اليوم</div>
+          <div class="ph-bar"><div class="ph-bar-row"><span>أحمد محمد</span><span style="color:var(--cyan)">٩ مبيعات</span></div><div class="ph-track"><div class="ph-fill" style="width:90%;animation-delay:1s"></div></div></div>
+          <div class="ph-bar"><div class="ph-bar-row"><span>محمد علي</span><span style="color:var(--cyan)">٦ مبيعات</span></div><div class="ph-track"><div class="ph-fill" style="width:60%;animation-delay:1.2s"></div></div></div>
+        </div>
+      </div>
+    </div>
+    <!-- Floating badges -->
+    <div class="phone-badge pb-right r" style="transition-delay:0.6s">✅ فاتورة اتبعتت<div style="font-size:10px;color:var(--muted);margin-top:2px">للعميل علي حسن</div></div>
+    <div class="phone-badge pb-left r" style="transition-delay:0.8s">⚠️ سيكيوريت ١٠مم<div style="font-size:10px;color:var(--amber);margin-top:2px">وصل للحد الأدنى</div></div>
+    <div class="phone-badge pb-bottom r" style="transition-delay:1s">💰 دفعة واردة<div style="font-size:10px;color:var(--emerald);margin-top:2px">٨,٥٠٠ جنيه</div></div>
+  </div>
+</div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ══════════════ FEATURES ══════════════ -->
+<section id="features" data-tip="المميزات">
+<div class="container">
+  <div class="feat-intro r">
+    <div class="chip">مميزات السيستم</div>
+    <h2 class="display">كل اللي محتاجه<br>في مكان <span class="grad-text">واحد</span></h2>
+    <p>ستة موديولات متكاملة، كل واحد بيحل مشكلة حقيقية في المصنع. مصممة بشكل بسيط يستخدمه أي حد.</p>
+  </div>
+  <div class="feat-masonry">
+
+    <div class="fc tall r" style="transition-delay:0.1s">
+      <div class="fc-icon-wrap ic-blue">👥</div>
+      <div class="fc-title">إدارة العملاء</div>
+      <div class="fc-desc">ملف كامل لكل عميل بكل تاريخه معاك. شوف في ثانية كل اللي اشتراه، كل مدفوعاته، وكل تعاملاتك معاه.</div>
+      <div class="fc-list">
+        <div class="fc-li">ملف كامل: اسم، عنوان، تليفون، نوع النشاط</div>
+        <div class="fc-li">تاريخ كامل لكل عملية شراء</div>
+        <div class="fc-li">تصنيف: VIP / جملة / تجزئة / متأخر سداد</div>
+        <div class="fc-li">تنبيه أوتوماتيك للمدفوعات المتأخرة</div>
+        <div class="fc-li">إرسال عروض أسعار مباشرة من السيستم</div>
+        <div class="fc-li">تقرير أكتر عميل شراء وأعلى إيراد</div>
+      </div>
+      <div class="fc-mini-chart" style="margin-top:24px">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:8px">نمو العملاء — آخر ٦ شهور</div>
+        <div class="mc-bars">
+          <div class="mc-b" style="height:40%;animation-delay:0.1s"></div>
+          <div class="mc-b" style="height:55%;animation-delay:0.2s"></div>
+          <div class="mc-b" style="height:50%;animation-delay:0.3s"></div>
+          <div class="mc-b" style="height:70%;animation-delay:0.4s"></div>
+          <div class="mc-b" style="height:85%;animation-delay:0.5s"></div>
+          <div class="mc-b" style="height:100%;animation-delay:0.6s"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fc r" style="transition-delay:0.2s">
+      <div class="fc-icon-wrap ic-amber">💰</div>
+      <div class="fc-title">المبيعات والفواتير</div>
+      <div class="fc-desc">كل عملية بيع بتتسجل كاملة. مين باع، لمين، إيه، بكام، وامتى — بدون أي ضياع.</div>
+      <div class="fc-list">
+        <div class="fc-li">تسجيل فوري لكل عملية بيع</div>
+        <div class="fc-li">فاتورة PDF بلوجو المصنع أوتوماتيك</div>
+        <div class="fc-li">دفع كاش / آجل / تقسيط</div>
+        <div class="fc-li">تتبع المدفوعات والمتأخرات</div>
+      </div>
+    </div>
+
+    <div class="fc r" style="transition-delay:0.3s">
+      <div class="fc-icon-wrap ic-emerald">📦</div>
+      <div class="fc-title">المخزون</div>
+      <div class="fc-desc">اعرف في أي لحظة كميات كل صنف من زجاج سيكيوريت وشاور ومرايات ودرابزين.</div>
+      <div class="fc-list">
+        <div class="fc-li">كميات لحظية لكل صنف</div>
+        <div class="fc-li">تنبيه قبل نفاد أي صنف</div>
+        <div class="fc-li">تتبع الوارد والصادر</div>
+        <div class="fc-li">نسبة الهالك والخسارة</div>
+      </div>
+    </div>
+
+    <div class="fc tall r" style="transition-delay:0.4s">
+      <div class="fc-icon-wrap ic-rose">👔</div>
+      <div class="fc-title">الموارد البشرية</div>
+      <div class="fc-desc">من أول تعيين الموظف لحد ما يستلم مرتبه — كل حاجة في السيستم، من غير ورق ومن غير أخطاء.</div>
+      <div class="fc-list">
+        <div class="fc-li">ملف كامل لكل موظف</div>
+        <div class="fc-li">حضور وغياب وأوفر تايم يومي</div>
+        <div class="fc-li">مرتبات بخصومات وبونص آلي</div>
+        <div class="fc-li">إجازات وسلف موثقة ومحسوبة</div>
+        <div class="fc-li">سليب مرتب PDF لكل موظف</div>
+        <div class="fc-li">تقارير أداء شهرية</div>
+      </div>
+      <div style="margin-top:20px; background:rgba(244,63,94,0.08); border:1px solid rgba(244,63,94,0.2); border-radius:12px; padding:14px;">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:8px">وفير وقت شهري</div>
+        <div style="font-size:28px;font-weight:900;color:#fb7185">-٢ يوم</div>
+        <div style="font-size:12px;color:var(--muted)">في حساب المرتبات</div>
+      </div>
+    </div>
+
+    <div class="fc r" style="transition-delay:0.5s">
+      <div class="fc-icon-wrap ic-indigo">📊</div>
+      <div class="fc-title">التقارير والتحليلات</div>
+      <div class="fc-desc">أرقام واضحة تساعدك تاخد قرارات صح. مش مجرد بيانات.</div>
+      <div class="fc-list">
+        <div class="fc-li">مبيعات يومية وشهرية وسنوية</div>
+        <div class="fc-li">مقارنة شهر بشهر</div>
+        <div class="fc-li">أداء كل موظف بالتفصيل</div>
+        <div class="fc-li">المنتجات الراكدة في المخزون</div>
+      </div>
+    </div>
+
+    <div class="fc r" style="transition-delay:0.6s">
+      <div class="fc-icon-wrap ic-blue">📱</div>
+      <div class="fc-title">من أي مكان</div>
+      <div class="fc-desc">مش لازم تكون في المصنع. افتح السيستم من موبايلك أو لاب توبك وشوف كل حاجة.</div>
+      <div class="fc-list">
+        <div class="fc-li">داشبورد كامل على الموبايل</div>
+        <div class="fc-li">تنبيهات فورية للأحداث المهمة</div>
+        <div class="fc-li">متاح ٢٤ ساعة ٧ أيام</div>
+        <div class="fc-li">بدون أي برنامج تثبيته</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ══════════════ BEFORE/AFTER ══════════════ -->
+<section id="transform" data-tip="قبل وبعد">
+<div class="container">
+  <div class="transform-header r">
+    <div class="chip" style="margin:0 auto 20px">قبل وبعد</div>
+    <h2 class="display">شوف <span class="grad-text">الفرق</span> بنفسك</h2>
+    <p class="body-lg" style="margin:16px auto 0;text-align:center">مش كلام نظري. ده اللي هيتغير فعلاً في المصنع بعد السيستم.</p>
+  </div>
+  <div class="ba-items">
+
+    <div class="ba-row r" style="transition-delay:0.1s">
+      <div class="ba-row-label">المبيعات والفواتير</div>
+      <div class="ba-before">
+        <div class="ba-label before">قبل</div>
+        <div class="ba-title">فواتير على ورق وإكسيل</div>
+        <div class="ba-body">بيتضيع جزء منها، ومفيش طريقة تعرف إجمالي اليوم إلا بعد جمع يدوي طويل. والعميل مش بيلاقي فاتورة رسمية.</div>
+      </div>
+      <div class="ba-mid">→</div>
+      <div class="ba-after">
+        <div class="ba-label after">بعد</div>
+        <div class="ba-title">تسجيل آلي فوري + PDF أوتوماتيك</div>
+        <div class="ba-body">كل عملية بتتسجل لحظياً. الإجمالي موجود على الشاشة طول الوقت. والفاتورة بتتبعت للعميل على إيميله تلقائياً.</div>
+      </div>
+    </div>
+
+    <div class="ba-row r" style="transition-delay:0.2s">
+      <div class="ba-row-label">المخزون</div>
+      <div class="ba-before">
+        <div class="ba-label before">قبل</div>
+        <div class="ba-title">مش عارف إيه موجود</div>
+        <div class="ba-body">عميل بيطلب صنف وبتسأل العمال وبتدور ربع ساعة. وأحياناً الصنف بيخلص فجأة وبتعرف من العميل مش منك.</div>
+      </div>
+      <div class="ba-mid">→</div>
+      <div class="ba-after">
+        <div class="ba-label after">بعد</div>
+        <div class="ba-title">كميات لحظية + تنبيه قبل النفاد</div>
+        <div class="ba-body">في ثانية بتعرف الكميات الموجودة من كل صنف. وبتجيلك تنبيه أوتوماتيك قبل ما أي صنف يخلص بوقت كافي.</div>
+      </div>
+    </div>
+
+    <div class="ba-row r" style="transition-delay:0.3s">
+      <div class="ba-row-label">المرتبات والـ HR</div>
+      <div class="ba-before">
+        <div class="ba-label before">قبل</div>
+        <div class="ba-title">يومين حسابات يدوية كل شهر</div>
+        <div class="ba-body">حساب المرتبات مع خصومات وبونص وإجازات وسلف لكل الموظفين — بياخد وقت طويل وبتحصل فيه غلطات بتسبب مشاكل.</div>
+      </div>
+      <div class="ba-mid">→</div>
+      <div class="ba-after">
+        <div class="ba-label after">بعد</div>
+        <div class="ba-title">دقيقتين وكل المرتبات جاهزة</div>
+        <div class="ba-body">السيستم بيحسب كل حاجة أوتوماتيك. صفر أخطاء. وكل موظف بيستلم سليب PDF باسمه في نفس اليوم.</div>
+      </div>
+    </div>
+
+    <div class="ba-row r" style="transition-delay:0.4s">
+      <div class="ba-row-label">القرارات والتقارير</div>
+      <div class="ba-before">
+        <div class="ba-label before">قبل</div>
+        <div class="ba-title">قرارات على أساس حدس</div>
+        <div class="ba-body">مش عارف مين الموظف الأكتر مبيعاً، ولا أكتر منتج طلب، ولا أعلى وقت مبيعات. القرارات بتتاخد على ما يبدو صح.</div>
+      </div>
+      <div class="ba-mid">→</div>
+      <div class="ba-after">
+        <div class="ba-label after">بعد</div>
+        <div class="ba-title">قرارات مبنية على أرقام حقيقية</div>
+        <div class="ba-body">كل حاجة محسوبة وموثقة. تقارير واضحة تساعدك تعرف فين المصنع بيكسب أكتر وفين في مشكلة.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ══════════════ ROLES ══════════════ -->
+<section id="roles" data-tip="الصلاحيات">
+<div class="container">
+  <div class="roles-header r">
+    <div class="chip" style="margin:0 auto 20px">الصلاحيات والأدوار</div>
+    <h2 class="display">كل واحد بيشوف<br><span class="grad-text">اللي يخصه</span> بس</h2>
+    <p>السيستم بيديك تحكم كامل في مين يشوف إيه. كل موظف بيدخل بحسابه الخاص ويشوف بس الأجزاء اللي انت حددتهاله.</p>
+  </div>
+
+  <div class="roles-container">
+
+    <!-- CEO -->
+    <div class="role-row role-ceo r" style="transition-delay:0.1s">
+      <div class="role-row-inner">
+        <div class="role-left">
+          <div class="role-emoji">👑</div>
+          <div class="role-name">المدير العام</div>
+          <div class="role-title">OWNER / CEO</div>
+          <div class="role-badge" style="color:var(--sky);border-color:rgba(56,189,248,0.3);background:rgba(56,189,248,0.1)">وصول كامل</div>
+        </div>
+        <div class="role-right">
+          <div class="role-right-title">الصلاحيات</div>
+          <div class="access-grid">
+            <div class="access-item allowed"><div class="access-icon">📊</div><div class="access-name">لوحة التحكم</div><div class="access-level">كامل</div><div class="access-detail">كل الأرقام والإحصائيات الكاملة</div></div>
+            <div class="access-item allowed"><div class="access-icon">💰</div><div class="access-name">المبيعات</div><div class="access-level">كامل</div><div class="access-detail">عرض وتعديل وحذف أي فاتورة</div></div>
+            <div class="access-item allowed"><div class="access-icon">👥</div><div class="access-name">العملاء</div><div class="access-level">كامل</div><div class="access-detail">إضافة وتعديل وحذف العملاء</div></div>
+            <div class="access-item allowed"><div class="access-icon">📦</div><div class="access-name">المخزون</div><div class="access-level">كامل</div><div class="access-detail">كل تفاصيل المخزون والتكاليف</div></div>
+            <div class="access-item allowed"><div class="access-icon">👔</div><div class="access-name">الموظفين والـ HR</div><div class="access-level">كامل</div><div class="access-detail">المرتبات والإجازات والتقييمات</div></div>
+            <div class="access-item allowed"><div class="access-icon">📈</div><div class="access-name">التقارير</div><div class="access-level">كامل</div><div class="access-detail">كل التقارير وإمكانية التصدير</div></div>
+          </div>
+          <div class="role-note"><div class="role-note-icon">💡</div>المدير العام هو الوحيد اللي يقدر يضيف موظفين جدد أو يغير صلاحيات أي حد في السيستم.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Accountant -->
+    <div class="role-row role-acc r" style="transition-delay:0.2s">
+      <div class="role-row-inner">
+        <div class="role-left">
+          <div class="role-emoji">🧮</div>
+          <div class="role-name">المحاسب</div>
+          <div class="role-title">ACCOUNTANT</div>
+          <div class="role-badge" style="color:var(--amber);border-color:rgba(245,158,11,0.3);background:rgba(245,158,11,0.1)">مالي + تقارير</div>
+        </div>
+        <div class="role-right">
+          <div class="role-right-title">الصلاحيات</div>
+          <div class="access-grid">
+            <div class="access-item allowed"><div class="access-icon">📊</div><div class="access-name">لوحة التحكم</div><div class="access-level">جزئي</div><div class="access-detail">الأرقام المالية فقط بدون بيانات الموظفين</div></div>
+            <div class="access-item allowed"><div class="access-icon">💰</div><div class="access-name">الفواتير</div><div class="access-level">كامل</div><div class="access-detail">عرض وطباعة وتصدير كل الفواتير</div></div>
+            <div class="access-item allowed"><div class="access-icon">👥</div><div class="access-name">المدفوعات</div><div class="access-level">كامل</div><div class="access-detail">تتبع كل المدفوعات والمتأخرات</div></div>
+            <div class="access-item allowed"><div class="access-icon">👔</div><div class="access-name">المرتبات</div><div class="access-level">كامل</div><div class="access-detail">حساب وصرف المرتبات</div></div>
+            <div class="access-item partial"><div class="access-icon">📦</div><div class="access-name">المخزون</div><div class="access-level">قراءة فقط</div><div class="access-detail">مشاهدة فقط بدون تعديل</div></div>
+            <div class="access-item denied"><div class="access-icon">⚙️</div><div class="access-name">الإعدادات</div><div class="access-level">ممنوع</div><div class="access-detail">لا يقدر يغير إعدادات السيستم</div></div>
+          </div>
+          <div class="role-note"><div class="role-note-icon">🔒</div>المحاسب مش هيشوف بيانات تقييمات الموظفين أو ملاحظات المدير — بس الأرقام المالية المتعلقة بالمرتبات.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sales -->
+    <div class="role-row role-sales r" style="transition-delay:0.3s">
+      <div class="role-row-inner">
+        <div class="role-left">
+          <div class="role-emoji">🤝</div>
+          <div class="role-name">مندوب المبيعات</div>
+          <div class="role-title">SALES REP</div>
+          <div class="role-badge" style="color:var(--emerald);border-color:rgba(16,185,129,0.3);background:rgba(16,185,129,0.1)">مبيعات فقط</div>
+        </div>
+        <div class="role-right">
+          <div class="role-right-title">الصلاحيات</div>
+          <div class="access-grid">
+            <div class="access-item partial"><div class="access-icon">📊</div><div class="access-name">لوحة التحكم</div><div class="access-level">محدود</div><div class="access-detail">مبيعاته هو فقط — مش مبيعات غيره</div></div>
+            <div class="access-item allowed"><div class="access-icon">💰</div><div class="access-name">إنشاء فاتورة</div><div class="access-level">كامل</div><div class="access-detail">يعمل فواتير جديدة ويبعتها للعملاء</div></div>
+            <div class="access-item allowed"><div class="access-icon">👥</div><div class="access-name">عملاؤه</div><div class="access-level">جزئي</div><div class="access-detail">يشوف ويعدل العملاء التابعين ليه بس</div></div>
+            <div class="access-item partial"><div class="access-icon">📦</div><div class="access-name">المخزون</div><div class="access-level">قراءة فقط</div><div class="access-detail">يشوف الكميات المتاحة فقط</div></div>
+            <div class="access-item denied"><div class="access-icon">👔</div><div class="access-name">الـ HR</div><div class="access-level">ممنوع</div><div class="access-detail">لا يشوف بيانات الموظفين أو المرتبات</div></div>
+            <div class="access-item denied"><div class="access-icon">📈</div><div class="access-name">تقارير الشركة</div><div class="access-level">ممنوع</div><div class="access-detail">مش هيشوف أداء زملاؤه أو الإيرادات الكاملة</div></div>
+          </div>
+          <div class="role-note"><div class="role-note-icon">🎯</div>مندوب المبيعات يشوف أداؤه هو بس — عدد مبيعاته وعملاؤه وفواتيره. مش هيعرف إيه اللي باعه غيره.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Warehouse -->
+    <div class="role-row role-store r" style="transition-delay:0.4s">
+      <div class="role-row-inner">
+        <div class="role-left">
+          <div class="role-emoji">🏭</div>
+          <div class="role-name">مشرف المخزن</div>
+          <div class="role-title">WAREHOUSE</div>
+          <div class="role-badge" style="color:var(--indigo);border-color:rgba(129,140,248,0.3);background:rgba(129,140,248,0.1)">مخزون فقط</div>
+        </div>
+        <div class="role-right">
+          <div class="role-right-title">الصلاحيات</div>
+          <div class="access-grid">
+            <div class="access-item partial"><div class="access-icon">📊</div><div class="access-name">لوحة التحكم</div><div class="access-level">محدود</div><div class="access-detail">ملخص المخزون فقط</div></div>
+            <div class="access-item denied"><div class="access-icon">💰</div><div class="access-name">المبيعات</div><div class="access-level">ممنوع</div><div class="access-detail">لا يشوف الفواتير أو الأسعار</div></div>
+            <div class="access-item denied"><div class="access-icon">👥</div><div class="access-name">العملاء</div><div class="access-level">ممنوع</div><div class="access-detail">لا يشوف بيانات العملاء</div></div>
+            <div class="access-item allowed"><div class="access-icon">📦</div><div class="access-name">المخزون</div><div class="access-level">كامل</div><div class="access-detail">إضافة وتعديل وتتبع كل الأصناف</div></div>
+            <div class="access-item allowed"><div class="access-icon">🔔</div><div class="access-name">التنبيهات</div><div class="access-level">كامل</div><div class="access-detail">يشوف ويدير تنبيهات نفاد الأصناف</div></div>
+            <div class="access-item denied"><div class="access-icon">👔</div><div class="access-name">الـ HR</div><div class="access-level">ممنوع</div><div class="access-detail">لا يشوف أي بيانات موظفين</div></div>
+          </div>
+          <div class="role-note"><div class="role-note-icon">📦</div>مشرف المخزن شغله إنه يتابع الكميات الواردة والصادرة. مش محتاج يشوف الأسعار أو بيانات العملاء أو المرتبات.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HR Manager -->
+    <div class="role-row role-hr r" style="transition-delay:0.5s">
+      <div class="role-row-inner">
+        <div class="role-left">
+          <div class="role-emoji">🧑‍💼</div>
+          <div class="role-name">مسؤول الـ HR</div>
+          <div class="role-title">HR MANAGER</div>
+          <div class="role-badge" style="color:#fb7185;border-color:rgba(244,63,94,0.3);background:rgba(244,63,94,0.1)">موظفين فقط</div>
+        </div>
+        <div class="role-right">
+          <div class="role-right-title">الصلاحيات</div>
+          <div class="access-grid">
+            <div class="access-item partial"><div class="access-icon">📊</div><div class="access-name">لوحة التحكم</div><div class="access-level">محدود</div><div class="access-detail">ملخص الحضور والغياب فقط</div></div>
+            <div class="access-item denied"><div class="access-icon">💰</div><div class="access-name">المبيعات</div><div class="access-level">ممنوع</div><div class="access-detail">لا يشوف الفواتير أو إيرادات المصنع</div></div>
+            <div class="access-item denied"><div class="access-icon">📦</div><div class="access-name">المخزون</div><div class="access-level">ممنوع</div><div class="access-detail">لا يشوف بيانات المخزون</div></div>
+            <div class="access-item allowed"><div class="access-icon">👔</div><div class="access-name">الموظفين</div><div class="access-level">كامل</div><div class="access-detail">إضافة وتعديل وأرشفة الموظفين</div></div>
+            <div class="access-item allowed"><div class="access-icon">🗓️</div><div class="access-name">الحضور والإجازات</div><div class="access-level">كامل</div><div class="access-detail">تسجيل ومتابعة كل الحضور والإجازات</div></div>
+            <div class="access-item partial"><div class="access-icon">💵</div><div class="access-name">المرتبات</div><div class="access-level">جزئي</div><div class="access-detail">يشوف المرتبات بس ما يعدلهاش — التعديل للمدير</div></div>
+          </div>
+          <div class="role-note"><div class="role-note-icon">🔐</div>مسؤول الـ HR يشوف كل حاجة عن الموظفين بس ما يقدرش يغير المرتبات من غير موافقة المدير العام.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Permission Legend -->
+  <div class="r" style="margin-top:40px;display:flex;gap:24px;justify-content:center;flex-wrap:wrap;transition-delay:0.6s">
+    <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)"><div style="width:12px;height:12px;border-radius:3px;background:rgba(16,185,129,0.3);border:1px solid var(--emerald)"></div>وصول كامل</div>
+    <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)"><div style="width:12px;height:12px;border-radius:3px;background:rgba(245,158,11,0.3);border:1px solid var(--amber)"></div>وصول جزئي / قراءة فقط</div>
+    <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)"><div style="width:12px;height:12px;border-radius:3px;background:rgba(244,63,94,0.2);border:1px solid #f43f5e"></div>ممنوع</div>
+  </div>
+
+</div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ══════════════ SECURITY ══════════════ -->
+<section id="security" data-tip="الأمان">
+<div class="container">
+  <div class="security-grid">
+    <div class="sec-left r">
+      <div class="chip">الأمان</div>
+      <h2 class="display" style="font-size:clamp(32px,4vw,56px)">بياناتك<br><span class="grad-text">محمية</span><br>دايماً</h2>
+      <p>كل حاجة في السيستم بتتسجل — مين دخل، مين عمل إيه، وامتى. مفيش أي عملية بتحصل من غير ما تتوثق.</p>
+      <div class="sec-items">
+        <div class="sec-item r" style="transition-delay:0.2s"><div class="sec-item-icon">🔐</div><div class="sec-item-text"><b>تشفير كامل للبيانات</b><span>كل البيانات مشفرة ومحمية من أي وصول غير مصرح به</span></div></div>
+        <div class="sec-item r" style="transition-delay:0.3s"><div class="sec-item-icon">📋</div><div class="sec-item-text"><b>سجل كل الأحداث</b><span>كل عملية في السيستم بتتسجل مع اسم المستخدم والوقت</span></div></div>
+        <div class="sec-item r" style="transition-delay:0.4s"><div class="sec-item-icon">🛡️</div><div class="sec-item-text"><b>نسخ احتياطي تلقائي</b><span>بياناتك بتتنسخ احتياطياً بشكل تلقائي كل يوم</span></div></div>
+        <div class="sec-item r" style="transition-delay:0.5s"><div class="sec-item-icon">🚪</div><div class="sec-item-text"><b>كل موظف بباسوورد خاص</b><span>مفيش مشاركة في حسابات — كل واحد بيدخل بحسابه هو</span></div></div>
+      </div>
+    </div>
+    <div class="rr" style="transition-delay:0.3s">
+      <div class="audit-log">
+        <div class="al-header"><span style="color:var(--white);font-weight:700">📋 سجل الأحداث</span><span>● مباشر</span></div>
+        <div class="al-item"><div class="al-dot" style="background:var(--emerald);box-shadow:0 0 6px var(--emerald)"></div><div class="al-content"><div class="al-action">أحمد — إنشاء فاتورة #١٢٤٥</div><div class="al-meta">للعميل: شركة النصر للزجاج — ٥,٢٠٠ جنيه</div></div><div class="al-time">١٠:٢٣ ص</div></div>
+        <div class="al-item"><div class="al-dot" style="background:var(--sky)"></div><div class="al-content"><div class="al-action">محمد — تحديث مخزون سيكيوريت</div><div class="al-meta">١٨ مم — تمت إضافة ٥٠ لوح</div></div><div class="al-time">٠٩:٤٥ ص</div></div>
+        <div class="al-item"><div class="al-dot" style="background:var(--amber)"></div><div class="al-content"><div class="al-action">سارة — طلب إجازة موظف</div><div class="al-meta">خالد عبدالله — ٣ أيام من ١٥ مارس</div></div><div class="al-time">٠٩:١٢ ص</div></div>
+        <div class="al-item"><div class="al-dot" style="background:var(--rose)"></div><div class="al-content"><div class="al-action">⚠️ تنبيه — شاور ٨مم وصل للحد الأدنى</div><div class="al-meta">الكمية الحالية: ٥ ألواح فقط</div></div><div class="al-time">٠٨:٣٠ ص</div></div>
+        <div class="al-item"><div class="al-dot" style="background:var(--emerald);box-shadow:0 0 6px var(--emerald)"></div><div class="al-content"><div class="al-action">المدير — اعتماد مرتبات فبراير</div><div class="al-meta">١٨ موظف — إجمالي ١١٢,٥٠٠ جنيه</div></div><div class="al-time">٠٨:٠٠ ص</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ══════════════ CLOSING ══════════════ -->
+<section id="closing" data-tip="الخلاصة">
+<div class="container">
+  <div class="r">
+    <div class="chip" style="margin:0 auto 20px">الخلاصة</div>
+    <h2 class="closing-display">
+      المصنع اللي بيشتغل بسيستم<br><span class="grad-text">مختلف تماماً</span>
+    </h2>
+    <p class="closing-sub">مش بس بيوفر وقت وجهد. ده مصنع بيبان احترافي قدام عملاؤه، قراراته مبنية على أرقام حقيقية، ومديره عارف كل حاجة بتحصل حتى لو مش موجود.</p>
+  </div>
+  <div class="benefits-list r" style="transition-delay:0.2s">
+    <div class="bene"><div class="bene-check">✓</div><div class="bene-text">توفير ساعات يومية في المتابعة والحسابات اليدوية</div></div>
+    <div class="bene"><div class="bene-check">✓</div><div class="bene-text">صفر أخطاء في الفواتير والمرتبات والبيانات</div></div>
+    <div class="bene"><div class="bene-check">✓</div><div class="bene-text">قرارات مبنية على أرقام حقيقية مش على حدس</div></div>
+    <div class="bene"><div class="bene-check">✓</div><div class="bene-text">صورة احترافية قدام العملاء بفواتير منظمة</div></div>
+    <div class="bene"><div class="bene-check">✓</div><div class="bene-text">كل موظف عارف دوره وشغله بشكل واضح ومنظم</div></div>
+    <div class="bene"><div class="bene-check">✓</div><div class="bene-text">مصنعك في قبضة إيدك من أي مكان وفي أي وقت</div></div>
+  </div>
+  <div class="cta-group r" style="transition-delay:0.4s">
+    <button class="cta-main">يلا نبدأ 🚀</button>
+  </div>
+</div>
+</section>
+
+<script>
+// ─── Cursor ───
+const cursor = document.getElementById('cursor');
+const ring = document.getElementById('cursor-ring');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove',e=>{
+  mx=e.clientX; my=e.clientY;
+  cursor.style.left=mx+'px'; cursor.style.top=my+'px';
+});
+function animRing(){
+  rx+=(mx-rx)*0.12; ry+=(my-ry)*0.12;
+  ring.style.left=rx+'px'; ring.style.top=ry+'px';
+  requestAnimationFrame(animRing);
+}
+animRing();
+document.querySelectorAll('button,a,.role-row,.fc,.prob-card,.ba-row').forEach(el=>{
+  el.addEventListener('mouseenter',()=>{ cursor.style.transform='translate(-50%,-50%) scale(2)'; ring.style.transform='translate(-50%,-50%) scale(1.5)'; ring.style.borderColor='rgba(6,214,245,0.6)'; });
+  el.addEventListener('mouseleave',()=>{ cursor.style.transform='translate(-50%,-50%) scale(1)'; ring.style.transform='translate(-50%,-50%) scale(1)'; ring.style.borderColor='rgba(6,214,245,0.4)'; });
+});
+
+// ─── Progress bar ───
+const prog = document.getElementById('progress');
+window.addEventListener('scroll',()=>{
+  const pct = window.scrollY/(document.documentElement.scrollHeight-window.innerHeight)*100;
+  prog.style.width=pct+'%';
+});
+
+// ─── Side Dots ───
+const sections = document.querySelectorAll('section[data-tip]');
+const sdotsContainer = document.getElementById('sdots');
+sections.forEach((sec,i)=>{
+  const btn=document.createElement('button');
+  btn.className='sdot'; btn.setAttribute('data-tip',sec.dataset.tip);
+  btn.addEventListener('click',()=>sec.scrollIntoView({behavior:'smooth'}));
+  sdotsContainer.appendChild(btn);
+});
+const sdots=sdotsContainer.querySelectorAll('.sdot');
+const secObs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{ if(e.isIntersecting){ const i=Array.from(sections).indexOf(e.target); sdots.forEach((d,j)=>d.classList.toggle('active',i===j)); } });
+},{threshold:0.5});
+sections.forEach(s=>secObs.observe(s));
+
+// ─── Scroll reveal ───
+const allReveal=document.querySelectorAll('.r,.rl,.rr');
+const revObs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{ if(e.isIntersecting) e.target.classList.add('up'); });
+},{threshold:0.1});
+allReveal.forEach(el=>revObs.observe(el));
+
+// ─── Nav active ───
+const navLinks=document.querySelectorAll('.nav-link');
+const navObs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      const id=e.target.id;
+      navLinks.forEach(l=>l.classList.toggle('active',l.getAttribute('href')==='#'+id));
+    }
+  });
+},{threshold:0.5});
+sections.forEach(s=>navObs.observe(s));
+
+// ─── Stagger delays ───
+document.querySelectorAll('.ba-items .ba-row, .feat-masonry .fc, .benefits-list .bene').forEach((el,i)=>{
+  if(!el.style.transitionDelay) el.style.transitionDelay=`${i*0.08}s`;
+});
+</script>
+</body>
+</html>
